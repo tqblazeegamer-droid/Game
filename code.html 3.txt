@@ -1,0 +1,739 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>Star Racer</title>
+<meta name="claude:search" content="A kids’ car racing game seen from above on a two-lane road. Tap or use arrow keys to change lanes, collect stars and dodge other cars, with three hearts per run. A bright cartoon-style endless lane-switching driving game.">
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;700&display=swap" rel="stylesheet">
+<style>
+:root{--page:#bfe6ff;--card:#ffffff;--ink:#1d2b53;--btn:#ff5a36;--accent:#2f7bff;--coin:#f59f00;--ok:#00b894;box-sizing:border-box}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--page:#101a36;--card:#1d2b53;--ink:#ffffff;color-scheme:dark}}
+:root[data-theme="dark"]{--page:#101a36;--card:#1d2b53;--ink:#ffffff;color-scheme:dark}
+*,*::before,*::after{box-sizing:inherit}
+html,body{width:100%;height:100%;height:100dvh;margin:0;padding:0;overflow:hidden;position:fixed;inset:0}
+body{background:var(--page);color:var(--ink);font-family:Fredoka,"Comic Sans MS",system-ui,sans-serif;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent}
+canvas{display:block;width:100vw;height:100dvh}
+.panel{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);width:min(90vw,380px);max-height:84dvh;overflow:auto;background:var(--card);border:4px solid var(--ink);border-radius:28px;padding:clamp(16px,3.5vw,26px);text-align:center;box-shadow:0 12px 30px rgba(0,0,0,.28);z-index:5}
+.panel[hidden]{display:none}
+h1,h2{margin:0 0 6px;font-size:clamp(1.75rem,5vw,2.2rem)}
+p{margin:0 0 12px;font-size:clamp(.95rem,2.6vw,1.1rem);line-height:1.35}
+.stats{display:flex;justify-content:center;gap:8px;margin-bottom:12px;font-weight:700;flex-wrap:wrap}
+.pill{background:rgba(29,43,83,.08);border:2px solid rgba(29,43,83,.15);border-radius:99px;padding:5px 12px;font-size:.95rem}
+@media (prefers-color-scheme:dark){.pill{background:rgba(255,255,255,.12);border-color:rgba(255,255,255,.2)}}
+.btn-row{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-top:8px}
+button{font:700 1.05rem Fredoka,system-ui,sans-serif;background:var(--btn);color:#fff;border:0;border-radius:99px;padding:10px 18px;cursor:pointer;box-shadow:0 4px 0 #c93b1d}
+button.secondary{background:var(--accent);box-shadow:0 4px 0 #1b4fb3}
+button.daily{background:var(--coin);color:#1d2b53;box-shadow:0 4px 0 #b87400;width:100%;margin-bottom:10px;font-size:1rem}
+button.daily:disabled{background:#adb5bd;color:#495057;box-shadow:none;cursor:not-allowed}
+button.ghost{background:transparent;color:var(--ink);border:2.5px solid var(--ink);box-shadow:none;padding:8px 16px;font-size:.98rem}
+button:active{transform:translateY(2px)}
+button:focus-visible{outline:4px solid var(--ink);outline-offset:3px}
+.shop-list{display:grid;gap:10px;text-align:left;margin:10px 0}
+.item{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 12px;border-radius:18px;border:2.5px solid rgba(29,43,83,.18);background:rgba(29,43,83,.04)}
+@media (prefers-color-scheme:dark){.item{border-color:rgba(255,255,255,.2);background:rgba(255,255,255,.06)}}
+.swatch{width:34px;height:34px;border-radius:10px;border:2px solid var(--ink);flex:0 0 auto;display:grid;place-items:center;font-size:1.1rem}
+.item-meta{flex:1;min-width:0}
+.item-name{font-weight:700;font-size:1rem}
+.item-sub{font-size:.82rem;opacity:.82}
+.item button{padding:7px 12px;font-size:.9rem;box-shadow:none;white-space:nowrap}
+.item button.equipped{background:var(--ok);color:#fff}
+.item button:disabled{opacity:.48;cursor:not-allowed}
+#mute-btn{position:fixed;top:max(12px,env(safe-area-inset-top,12px));right:max(12px,env(safe-area-inset-right,12px));z-index:10;padding:7px 13px;font-size:1rem;border-radius:99px;background:rgba(255,255,255,.9);color:#1d2b53;border:2px solid #1d2b53;box-shadow:none}
+</style>
+</head>
+<body>
+<button id="mute-btn" aria-label="Toggle sound">🔊</button>
+<canvas id="c" aria-label="Racing road"></canvas>
+
+<div id="home" class="panel">
+  <h1>Star Racer</h1>
+  <p>Tap left/right or use arrow keys. Grab stars for coins and dodge traffic!</p>
+  <div class="stats">
+    <span class="pill" id="home-coins">🪙 0</span>
+    <span class="pill" id="home-best">🏆 0</span>
+  </div>
+  <button id="daily-btn" class="daily">🎁 Claim Daily +15 🪙</button>
+  <button id="home-play" style="width:100%;font-size:1.4rem;padding:12px">Play</button>
+  <div class="btn-row">
+    <button id="open-garage" class="secondary">Cars</button>
+    <button id="open-maps" class="secondary">Maps</button>
+    <button id="open-upgrades" class="secondary">Upgrades</button>
+  </div>
+</div>
+
+<div id="gameover" class="panel" hidden>
+  <h2 id="go-title">Great driving!</h2>
+  <p id="go-text"></p>
+  <div class="stats">
+    <span class="pill" id="go-coins">🪙 0</span>
+    <span class="pill" id="go-best">🏆 0</span>
+  </div>
+  <div class="btn-row">
+    <button id="retry">Play again</button>
+    <button id="go-home" class="ghost">Home</button>
+  </div>
+</div>
+
+<div id="shop" class="panel" hidden>
+  <h2 id="shop-title">Garage</h2>
+  <div class="stats"><span class="pill" id="shop-coins">🪙 0</span></div>
+  <div id="shop-list" class="shop-list"></div>
+  <button id="shop-back" class="ghost" style="width:100%">Back to Home</button>
+</div>
+
+<script>
+const canvas = document.getElementById('c');
+const g = canvas.getContext('2d');
+
+const BASE_W = 360, BASE_H = 640;
+let viewW = BASE_W, viewH = BASE_H, scale = 1, roadX = 60, roadW = 240;
+let LANES = [120, 240], PY = 520;
+
+function resizeCanvas(){
+  const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+  const cssW = Math.max(1, window.innerWidth);
+  const cssH = Math.max(1, window.innerHeight);
+  canvas.width = Math.round(cssW * dpr);
+  canvas.height = Math.round(cssH * dpr);
+
+  // Scale to fill height cleanly, keeping 2-lane road centered on phones & tablets
+  scale = cssH / BASE_H;
+  viewW = cssW / scale;
+  viewH = BASE_H;
+  roadW = 240;
+  roadX = (viewW - roadW) / 2;
+  LANES = [roadX + 60, roadX + 180];
+  PY = viewH - 120;
+
+  if (typeof px === 'number' && typeof lane === 'number'){
+    px = LANES[lane] ?? LANES[0];
+    prevPx = px;
+  }
+  g.setTransform(dpr * scale, 0, 0, dpr * scale, 0, 0);
+}
+
+const TRAFFIC_COLORS = ['#2f7bff','#9b4dff','#ffb000','#00b894'];
+
+const CARS = [
+  { id:'ruby', name:'Ruby Runner', cost:0, color:'#ff3b30', stripe:'#ffd166', trim:'#ffe5d9' },
+  { id:'cobalt', name:'Cobalt Bolt', cost:20, color:'#1c7ed6', stripe:'#74c0fc', trim:'#e7f5ff' },
+  { id:'solaris', name:'Solaris GT', cost:45, color:'#f59f00', stripe:'#fff3bf', trim:'#fff9db' },
+  { id:'phantom', name:'Phantom V', cost:75, color:'#7950f2', stripe:'#f06595', trim:'#f3d9fa' }
+];
+
+const MAPS = [
+  {
+    id:'meadow', name:'Meadow', cost:0,
+    grassBase:'#67c846', grassHi:'rgba(146,232,96,.45)', grassLo:'rgba(62,148,46,.35)',
+    roadBase:'#535968', curbA:'#f7f9fc', curbB:'#ff4d4d', line:'#f8f9fa',
+    propA:'tree', propB:'flower', swatch:'#67c846'
+  },
+  {
+    id:'desert', name:'Desert Dunes', cost:25,
+    grassBase:'#e6b86a', grassHi:'rgba(255,232,163,.45)', grassLo:'rgba(184,126,52,.35)',
+    roadBase:'#6b5e53', curbA:'#fff3bf', curbB:'#d9480f', line:'#ffe8a3',
+    propA:'cactus', propB:'rock', swatch:'#e6b86a'
+  },
+  {
+    id:'arctic', name:'Arctic Ice', cost:50,
+    grassBase:'#d8f3ff', grassHi:'rgba(255,255,255,.7)', grassLo:'rgba(116,192,252,.35)',
+    roadBase:'#49657a', curbA:'#ffffff', curbB:'#339af0', line:'#e7f5ff',
+    propA:'pine', propB:'crystal', swatch:'#a5d8ff'
+  },
+  {
+    id:'neon', name:'Neon Night', cost:80,
+    grassBase:'#14162b', grassHi:'rgba(132,94,247,.26)', grassLo:'rgba(15,23,42,.5)',
+    roadBase:'#22263d', curbA:'#00f5d4', curbB:'#ff2a85', line:'#ffe66d',
+    propA:'beacon', propB:'grid', swatch:'#2b2d5c'
+  }
+];
+
+const UPGRADES = [
+  { id:'magnet', name:'Star Magnet', icon:'🧲', max:4, costs:[20, 40, 70, 110], desc: lvl => lvl ? `Pull range: ${70 + lvl*40}px` : 'Pull nearby stars to you' },
+  { id:'shield', name:'Extra Shield', icon:'🛡️', max:3, costs:[25, 55, 95], desc: lvl => lvl ? `Safe time: ${(1.5 + lvl*0.5).toFixed(1)}s` : 'Longer safety after a hit' }
+];
+
+const SAVE_KEY = 'star_racer_save_v2';
+let save = loadSave();
+
+function todayKey(){
+  const d = new Date();
+  return `${d.getFullYear()}-${d.getMonth()+1}-${d.getDate()}`;
+}
+
+function loadSave(){
+  try {
+    const raw = JSON.parse(localStorage.getItem(SAVE_KEY) || '{}');
+    return {
+      coins: Number(raw.coins) || 0,
+      best: Number(raw.best) || 0,
+      ownedCars: Array.isArray(raw.ownedCars) && raw.ownedCars.length ? raw.ownedCars : ['ruby'],
+      ownedMaps: Array.isArray(raw.ownedMaps) && raw.ownedMaps.length ? raw.ownedMaps : ['meadow'],
+      carId: raw.carId || 'ruby',
+      mapId: raw.mapId || 'meadow',
+      magnetLvl: Number(raw.magnetLvl) || 0,
+      shieldLvl: Number(raw.shieldLvl) || 0,
+      lastDaily: raw.lastDaily || '',
+      muted: Boolean(raw.muted)
+    };
+  } catch {
+    return { coins:0, best:0, ownedCars:['ruby'], ownedMaps:['meadow'], carId:'ruby', mapId:'meadow', magnetLvl:0, shieldLvl:0, lastDaily:'', muted:false };
+  }
+}
+function persist(){ try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch {} }
+
+/* --- Sound Engine (Web Audio) --- */
+let audio = null, engOsc = null, engGain = null;
+const muteBtn = document.getElementById('mute-btn');
+
+function updateMuteUI(){
+  muteBtn.textContent = save.muted ? '🔇' : '🔊';
+  if (engGain && audio) engGain.gain.setTargetAtTime(save.muted || mode !== 'playing' ? 0 : 0.035, audio.currentTime, 0.05);
+}
+
+function initAudio(){
+  try {
+    audio = audio || new (window.AudioContext || window.webkitAudioContext)();
+    if (audio.state === 'suspended') audio.resume();
+    if (!engOsc){
+      engOsc = audio.createOscillator();
+      const filter = audio.createBiquadFilter();
+      engGain = audio.createGain();
+      engOsc.type = 'sawtooth';
+      engOsc.frequency.value = 58;
+      filter.type = 'lowpass';
+      filter.frequency.value = 180;
+      engGain.gain.value = 0;
+      engOsc.connect(filter);
+      filter.connect(engGain);
+      engGain.connect(audio.destination);
+      engOsc.start();
+    }
+    updateMuteUI();
+  } catch {}
+}
+
+function beep(freq, len, type, vol = 0.14){
+  if (!audio || save.muted) return;
+  const o = audio.createOscillator(), v = audio.createGain();
+  o.type = type || 'sine'; o.frequency.value = freq;
+  v.gain.setValueAtTime(vol, audio.currentTime);
+  v.gain.exponentialRampToValueAtTime(.001, audio.currentTime + len);
+  o.connect(v); v.connect(audio.destination);
+  o.start(); o.stop(audio.currentTime + len);
+}
+
+function playDrift(){
+  if (!audio || save.muted) return;
+  const dur = 0.11;
+  const buf = audio.createBuffer(1, audio.sampleRate * dur, audio.sampleRate);
+  const data = buf.getChannelData(0);
+  for (let i = 0; i < data.length; i++) data[i] = (Math.random()*2 - 1) * (1 - i/data.length);
+  const src = audio.createBufferSource();
+  src.buffer = buf;
+  const filt = audio.createBiquadFilter();
+  filt.type = 'bandpass'; filt.frequency.value = 900; filt.Q.value = 2;
+  const v = audio.createGain(); v.gain.value = 0.09;
+  src.connect(filt); filt.connect(v); v.connect(audio.destination);
+  src.start();
+}
+
+function playCoin(){
+  beep(880, .1, 'sine', .12);
+  setTimeout(() => beep(1320, .14, 'sine', .1), 55);
+}
+
+muteBtn.onclick = () => {
+  save.muted = !save.muted;
+  persist();
+  initAudio();
+  updateMuteUI();
+};
+
+function seededRand(seed){
+  let s = seed % 2147483647; if (s <= 0) s += 2147483646;
+  return () => (s = s * 16807 % 2147483647) / 2147483647;
+}
+
+const mapPatterns = {};
+function getMapPatterns(m){
+  if (mapPatterns[m.id]) return mapPatterns[m.id];
+  const gc = document.createElement('canvas'); gc.width = gc.height = 96;
+  const gx = gc.getContext('2d'), gr = seededRand(m.id.charCodeAt(0) * 31 + 7);
+  gx.fillStyle = m.grassBase; gx.fillRect(0, 0, 96, 96);
+  for (let i = 0; i < 36; i++){
+    gx.fillStyle = gr() > .5 ? m.grassHi : m.grassLo;
+    gx.beginPath(); gx.arc(gr()*96, gr()*96, 3 + gr()*9, 0, Math.PI*2); gx.fill();
+  }
+  const rc = document.createElement('canvas'); rc.width = rc.height = 120;
+  const rx = rc.getContext('2d'), rr = seededRand(m.id.charCodeAt(0) * 53 + 13);
+  rx.fillStyle = m.roadBase; rx.fillRect(0, 0, 120, 120);
+  for (let i = 0; i < 650; i++){
+    rx.fillStyle = rr() > .5 ? 'rgba(255,255,255,.07)' : 'rgba(0,0,0,.12)';
+    rx.fillRect(rr()*120, rr()*120, 2, 2);
+  }
+  rx.fillStyle = 'rgba(0,0,0,.15)'; rx.fillRect(22, 0, 18, 120); rx.fillRect(80, 0, 18, 120);
+  return (mapPatterns[m.id] = { grass: g.createPattern(gc, 'repeat'), road: g.createPattern(rc, 'repeat') });
+}
+
+let items, popups, skids, smoke, streaks, lane, px, tilt, prevPx, hearts, stars, runCoins, time, scroll, gap, safe, currentSpeed, mode = 'home';
+const homeEl = document.getElementById('home'), goEl = document.getElementById('gameover'), shopEl = document.getElementById('shop');
+const dailyBtn = document.getElementById('daily-btn');
+
+resizeCanvas();
+addEventListener('resize', resizeCanvas);
+addEventListener('orientationchange', () => setTimeout(resizeCanvas, 80));
+
+function showScreen(name){
+  mode = name;
+  homeEl.hidden = name !== 'home';
+  goEl.hidden = name !== 'gameover';
+  shopEl.hidden = name !== 'shop';
+  syncStats();
+  updateMuteUI();
+}
+
+function syncStats(){
+  document.getElementById('home-coins').textContent = '🪙 ' + save.coins;
+  document.getElementById('home-best').textContent = '🏆 ' + save.best;
+  document.getElementById('shop-coins').textContent = '🪙 ' + save.coins;
+  const claimed = save.lastDaily === todayKey();
+  dailyBtn.disabled = claimed;
+  dailyBtn.textContent = claimed ? '✅ Daily Claimed' : '🎁 Claim Daily +15 🪙';
+}
+
+dailyBtn.onclick = () => {
+  initAudio();
+  if (save.lastDaily === todayKey()) return;
+  save.lastDaily = todayKey();
+  save.coins += 15;
+  persist();
+  playCoin();
+  syncStats();
+};
+
+function reset(){
+  items = []; popups = []; skids = []; smoke = []; streaks = [];
+  lane = 0; px = LANES[0]; prevPx = px; tilt = 0;
+  hearts = 3; stars = 0; runCoins = 0;
+  time = 0; scroll = 0; gap = 0; safe = 0; currentSpeed = 225;
+}
+
+function box(x, y, w, h, r, color){
+  g.fillStyle = color; g.beginPath();
+  if (g.roundRect) g.roundRect(x, y, w, h, r); else g.rect(x, y, w, h);
+  g.fill();
+}
+
+function shadeHex(hex, amt){
+  const n = parseInt(hex.slice(1), 16);
+  const c = v => Math.max(0, Math.min(255, v));
+  return `rgb(${c((n>>16)+amt)},${c(((n>>8)&255)+amt)},${c((n&255)+amt)})`;
+}
+
+function prop(kind, x, y){
+  g.save(); g.translate(x, y);
+  if (kind === 'tree'){
+    g.fillStyle = '#3d9936'; g.beginPath(); g.arc(0, 0, 19, 0, Math.PI*2); g.fill();
+    g.fillStyle = '#69cf4b'; g.beginPath(); g.arc(-4, -4, 13, 0, Math.PI*2); g.fill();
+  } else if (kind === 'flower'){
+    g.fillStyle = '#fff8c4';
+    for (let i = 0; i < 5; i++){ const a = i*Math.PI*2/5; g.beginPath(); g.arc(Math.cos(a)*6, Math.sin(a)*6, 4.5, 0, Math.PI*2); g.fill(); }
+    g.fillStyle = '#ff9f1c'; g.beginPath(); g.arc(0, 0, 4, 0, Math.PI*2); g.fill();
+  } else if (kind === 'cactus'){
+    g.fillStyle = '#2b8a3e';
+    box(-6, -16, 12, 32, 6, '#2b8a3e'); box(-14, -6, 28, 9, 4, '#2b8a3e');
+  } else if (kind === 'rock'){
+    box(-11, -7, 22, 14, 6, '#868e96');
+  } else if (kind === 'pine'){
+    g.fillStyle = '#1864ab';
+    g.beginPath(); g.moveTo(0,-20); g.lineTo(15,12); g.lineTo(-15,12); g.closePath(); g.fill();
+  } else if (kind === 'crystal'){
+    g.fillStyle = '#74c0fc';
+    g.beginPath(); g.moveTo(0,-12); g.lineTo(10,0); g.lineTo(0,12); g.lineTo(-10,0); g.closePath(); g.fill();
+  } else if (kind === 'beacon'){
+    g.fillStyle = '#00f5d4'; g.beginPath(); g.arc(0, 0, 8, 0, Math.PI*2); g.fill();
+  } else {
+    box(-9, -9, 18, 18, 4, '#ff2a85');
+  }
+  g.restore();
+}
+
+function realisticCar(x, y, color, stripe, trim, opts = {}){
+  const { isPlayer = false, yaw = 0, speedRatio = 0 } = opts;
+  g.save();
+  g.translate(x, y);
+  g.rotate(yaw);
+
+  if (isPlayer && mode === 'playing'){
+    const beam = g.createLinearGradient(0, -42, 0, -165);
+    beam.addColorStop(0, 'rgba(255,248,195,.28)');
+    beam.addColorStop(1, 'rgba(255,248,195,0)');
+    g.fillStyle = beam;
+    g.beginPath();
+    g.moveTo(-18, -42); g.lineTo(-52, -165); g.lineTo(52, -165); g.lineTo(18, -42);
+    g.closePath(); g.fill();
+  }
+
+  g.fillStyle = 'rgba(0,0,0,.34)';
+  box(-31, -40, 62, 92, 22, 'rgba(0,0,0,.34)');
+
+  const treadShift = (scroll * 0.45) % 6;
+  for (const dx of [-33, 22]){
+    for (const dy of [-33, 15]){
+      box(dx - 1, dy - 1, 14, 24, 6, '#0d1016');
+      box(dx, dy, 12, 22, 5, '#1b1f27');
+      g.save(); g.beginPath();
+      if (g.roundRect) g.roundRect(dx, dy, 12, 22, 5); else g.rect(dx, dy, 12, 22);
+      g.clip();
+      g.fillStyle = 'rgba(255,255,255,.11)';
+      for (let ty = -6 + treadShift; ty < 26; ty += 6) g.fillRect(dx, dy + ty, 12, 2);
+      g.restore();
+      box(dx + 3, dy + 7, 6, 8, 2, '#6c757d');
+    }
+  }
+
+  const grad = g.createLinearGradient(-27, 0, 27, 0);
+  grad.addColorStop(0, shadeHex(color, -45));
+  grad.addColorStop(0.18, shadeHex(color, 26));
+  grad.addColorStop(0.45, shadeHex(color, 44));
+  grad.addColorStop(0.72, color);
+  grad.addColorStop(1, shadeHex(color, -52));
+  box(-27, -45, 54, 90, 18, grad);
+
+  if (stripe){
+    box(-7, -44, 14, 88, 3, stripe);
+    box(-2, -44, 4, 88, 1, trim || '#fff');
+  }
+
+  g.strokeStyle = 'rgba(10,14,22,.32)'; g.lineWidth = 1.2;
+  g.beginPath();
+  g.moveTo(-22, -23); g.quadraticCurveTo(0, -26, 22, -23);
+  g.moveTo(-21, 31); g.quadraticCurveTo(0, 34, 21, 31);
+  g.stroke();
+
+  box(-32, -16, 6, 10, 3, shadeHex(color, -25));
+  box(26, -16, 6, 10, 3, shadeHex(color, -25));
+
+  box(-20, -21, 40, 52, 13, shadeHex(color, -18));
+  box(-16, -5, 32, 24, 9, shadeHex(color, 22));
+
+  box(-14, -14, 11, 10, 3, 'rgba(20,24,32,.65)');
+  box(3, -14, 11, 10, 3, 'rgba(20,24,32,.65)');
+
+  const glass = g.createLinearGradient(-19, -24, 19, 32);
+  glass.addColorStop(0, 'rgba(225,248,255,.92)');
+  glass.addColorStop(0.5, 'rgba(92,168,218,.86)');
+  glass.addColorStop(1, 'rgba(29,53,87,.92)');
+  box(-19, -23, 38, 16, 6, glass);
+  box(-17, 20, 34, 11, 5, glass);
+  g.strokeStyle = 'rgba(255,255,255,.55)'; g.lineWidth = 2;
+  g.beginPath(); g.moveTo(-12, -21); g.lineTo(-4, -9); g.stroke();
+
+  box(-25, 36, 50, 7, 3, shadeHex(color, -55));
+  g.fillStyle = 'rgba(255,255,255,.22)'; g.fillRect(-23, 37, 46, 2);
+
+  box(-21, -44, 11, 7, 3, '#fffbe0');
+  box(10, -44, 11, 7, 3, '#fffbe0');
+  const tailColor = isPlayer && speedRatio > 0.7 ? '#ff1e1e' : '#c92a2a';
+  box(-21, 38, 11, 5, 2, tailColor);
+  box(10, 38, 11, 5, 2, tailColor);
+
+  g.strokeStyle = 'rgba(255,255,255,.24)'; g.lineWidth = 1.2;
+  g.beginPath();
+  if (g.roundRect) g.roundRect(-26.5, -44.5, 53, 89, 18); else g.rect(-26.5, -44.5, 53, 89);
+  g.stroke();
+
+  g.restore();
+}
+
+function starToken(x, y, t){
+  g.save(); g.translate(x, y);
+  g.scale(1 + Math.sin(t*6 + y*.05)*.08, 1 + Math.sin(t*6 + y*.05)*.08);
+  g.beginPath();
+  for (let i = 0; i < 10; i++){
+    const r = i%2===0 ? 24 : 11, a = -Math.PI/2 + i*Math.PI/5;
+    if (i===0) g.moveTo(Math.cos(a)*r, Math.sin(a)*r); else g.lineTo(Math.cos(a)*r, Math.sin(a)*r);
+  }
+  g.closePath();
+  g.fillStyle = '#ffd43b'; g.fill(); g.strokeStyle = '#d96b00'; g.lineWidth = 2.5; g.stroke();
+  g.restore();
+}
+
+function emoji(char, x, y, size){
+  g.font = size + 'px sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.fillStyle = '#1d2b53'; g.fillText(char, x, y);
+}
+
+function activeMap(){ return MAPS.find(m => m.id === save.mapId) || MAPS[0]; }
+function activeCar(){ return CARS.find(c => c.id === save.carId) || CARS[0]; }
+
+function draw(){
+  const m = activeMap(), pats = getMapPatterns(m);
+  g.save(); g.fillStyle = pats.grass; g.translate(0, scroll%96); g.fillRect(-96, -96, viewW + 192, viewH + 192); g.restore();
+
+  const sideCount = Math.max(1, Math.ceil(roadX / 90));
+  for (let i = -1; i < 6; i++){
+    const y = i*140 + scroll%140;
+    for (let s = 0; s < sideCount; s++){
+      prop(m.propA, roadX - 32 - s*88, y);
+      prop(m.propB, roadX + roadW + 32 + s*88, y + 70);
+    }
+  }
+
+  g.save(); g.fillStyle = pats.road; g.translate(0, scroll%120); g.fillRect(roadX, -120, roadW, viewH + 240); g.restore();
+
+  for (const s of skids){
+    g.globalAlpha = Math.max(0, s.life * 0.42);
+    g.fillStyle = m.id === 'arctic' ? '#364fc7' : '#111318';
+    g.fillRect(s.x - 29, s.y, 9, 14);
+    g.fillRect(s.x + 20, s.y, 9, 14);
+  }
+  g.globalAlpha = 1;
+
+  for (let i = -1; i < 18; i++){
+    const y = i*40 + scroll%80 - 40;
+    const c = i%2 ? m.curbA : m.curbB;
+    box(roadX - 8, y, 8, 40, 0, c);
+    box(roadX + roadW, y, 8, 40, 0, c);
+  }
+  for (let i = -1; i < 10; i++) box(roadX + roadW/2 - 5, i*80 + scroll%80, 10, 44, 4, m.line);
+
+  for (const tr of streaks){
+    g.globalAlpha = Math.max(0, tr.life * 0.45);
+    g.strokeStyle = tr.color;
+    g.lineWidth = tr.w;
+    g.beginPath(); g.moveTo(tr.x, tr.y); g.lineTo(tr.x, tr.y + tr.len); g.stroke();
+  }
+  g.globalAlpha = 1;
+
+  for (const sm of smoke){
+    g.globalAlpha = Math.max(0, sm.life * 0.45);
+    g.fillStyle = m.id === 'neon' ? '#74c0fc' : '#e9ecef';
+    g.beginPath(); g.arc(sm.x, sm.y, sm.r, 0, Math.PI*2); g.fill();
+  }
+  g.globalAlpha = 1;
+
+  for (const o of items){
+    const ox = roadX + (o.lane === 0 ? 60 : 180) + (o.offsetX || 0);
+    o.star ? starToken(ox, o.y, time) : realisticCar(LANES[o.lane], o.y, o.color, null, '#dee2e6');
+  }
+
+  const ac = activeCar();
+  if (safe <= 0 || Math.floor(safe*8)%2){
+    if (save.magnetLvl > 0 && mode === 'playing'){
+      g.save();
+      g.strokeStyle = 'rgba(255,212,59,.35)';
+      g.lineWidth = 3;
+      g.beginPath(); g.arc(px, PY, 55 + save.magnetLvl * 18, 0, Math.PI*2); g.stroke();
+      g.restore();
+    }
+    const speedRatio = Math.max(0, (currentSpeed - 225) / 165);
+    realisticCar(px, PY, ac.color, ac.stripe, ac.trim, { isPlayer: true, yaw: tilt, speedRatio });
+  }
+
+  for (const p of popups){
+    g.globalAlpha = Math.max(0, p.life);
+    g.font = '700 20px Fredoka,sans-serif'; g.textAlign = 'center'; g.fillStyle = '#ffd43b';
+    g.fillText(p.text, p.x, p.y);
+    g.globalAlpha = 1;
+  }
+
+  if (mode === 'playing'){
+    const hudW = Math.min(300, viewW - 88);
+    box(10, 10, hudW, 46, 23, 'rgba(255,255,255,.92)');
+    emoji('❤️'.repeat(hearts), 10 + hudW*0.22, 34, 20);
+    emoji('🪙 ' + runCoins, 10 + hudW*0.56, 34, 19);
+    emoji('⭐ ' + stars, 10 + hudW*0.84, 34, 19);
+  }
+}
+
+function update(dt){
+  time += dt;
+  const speed = Math.min(390, 225 + time*4);
+  currentSpeed = speed;
+  if (engOsc && audio && !save.muted) engOsc.frequency.setTargetAtTime(55 + (speed - 225) * 0.25, audio.currentTime, 0.08);
+  scroll += speed*dt; gap += speed*dt; safe -= dt;
+  prevPx = px;
+  px += (LANES[lane] - px) * Math.min(1, dt*14);
+  const vx = (px - prevPx) / Math.max(0.001, dt);
+  tilt += (Math.max(-0.24, Math.min(0.24, vx * 0.00042)) - tilt) * Math.min(1, dt*16);
+
+  if (Math.abs(vx) > 95) skids.push({ x: px, y: PY + 28, life: 0.9 });
+  if (Math.random() < dt * 28){
+    const side = Math.random() < 0.5 ? -13 : 13;
+    smoke.push({ x: px + side + (Math.random()-0.5)*4, y: PY + 48, r: 4 + Math.random()*5, life: 0.65 });
+  }
+  const speedRatio = Math.max(0, (speed - 225) / 165);
+  if (speedRatio > 0.15 && Math.random() < dt * (12 + speedRatio * 24)){
+    const ac = activeCar();
+    streaks.push({
+      x: px + (Math.random() - 0.5) * 48,
+      y: PY + 38 + Math.random() * 14,
+      len: 16 + speedRatio * 26,
+      w: 1.5 + speedRatio * 2,
+      color: save.magnetLvl > 0 ? '#ffd43b' : ac.stripe,
+      life: 0.35
+    });
+  }
+
+  if (gap > 270){
+    gap = 0;
+    const l = Math.random()<.5?0:1;
+    items.push({ lane: l, offsetX: 0, y: -60, star: Math.random()<.42,
+      color: TRAFFIC_COLORS[Math.floor(Math.random()*TRAFFIC_COLORS.length)] });
+  }
+  const magnetRange = save.magnetLvl > 0 ? 70 + save.magnetLvl * 40 : 0;
+  for (const o of items){
+    o.y += speed*dt;
+    const ox = LANES[o.lane] + (o.offsetX || 0);
+    if (o.star && magnetRange > 0){
+      const dx = px - ox, dy = PY - o.y, dist = Math.hypot(dx, dy);
+      if (dist < magnetRange && dist > 1){
+        const pull = (320 + save.magnetLvl * 65) * dt;
+        o.offsetX = (o.offsetX || 0) + (dx/dist) * pull;
+        o.y += (dy/dist) * pull;
+      }
+    }
+    const finalX = LANES[o.lane] + (o.offsetX || 0);
+    if (o.star){
+      if (Math.hypot(finalX - px, o.y - PY) < 56){
+        o.gone = true; stars++; runCoins++; save.coins++; persist();
+        popups.push({ x: finalX, y: o.y - 20, text: '+1 🪙', life: 1 });
+        playCoin();
+      }
+    } else if (Math.abs(LANES[o.lane] - px) <= 46 && safe <= 0 && Math.abs(o.y - PY) < 82){
+      o.gone = true; hearts--; safe = 1.5 + save.shieldLvl * 0.5; beep(120, .35, 'sawtooth', .2);
+    }
+  }
+  items = items.filter(o => !o.gone && o.y < viewH + 80);
+  for (const s of skids){ s.y += speed*dt; s.life -= dt*1.35; }
+  skids = skids.filter(s => s.life > 0 && s.y < viewH + 80);
+  for (const sm of smoke){ sm.y += speed*0.35*dt; sm.r += 12*dt; sm.life -= dt*1.8; }
+  smoke = smoke.filter(sm => sm.life > 0);
+  for (const tr of streaks){ tr.y += speed*0.55*dt; tr.life -= dt*2.4; }
+  streaks = streaks.filter(tr => tr.life > 0);
+  popups.forEach(p => { p.y -= 42*dt; p.life -= dt*1.4; });
+  popups = popups.filter(p => p.life > 0);
+  if (hearts <= 0) finish();
+}
+
+function finish(){
+  save.best = Math.max(save.best, stars);
+  persist();
+  document.getElementById('go-title').textContent = 'Great driving!';
+  document.getElementById('go-text').textContent = `You collected ${stars} stars and earned ${runCoins} coins.`;
+  document.getElementById('go-coins').textContent = '🪙 ' + save.coins;
+  document.getElementById('go-best').textContent = '🏆 ' + save.best;
+  showScreen('gameover');
+}
+
+function openShop(tab){
+  const wrap = document.getElementById('shop-list');
+  wrap.innerHTML = '';
+
+  if (tab === 'upgrades'){
+    document.getElementById('shop-title').textContent = 'Upgrades';
+    for (const u of UPGRADES){
+      const key = u.id === 'magnet' ? 'magnetLvl' : 'shieldLvl';
+      const lvl = save[key];
+      const maxed = lvl >= u.max;
+      const cost = maxed ? 0 : u.costs[lvl];
+      const row = document.createElement('div'); row.className = 'item';
+      const sw = document.createElement('div'); sw.className = 'swatch'; sw.textContent = u.icon;
+      const meta = document.createElement('div'); meta.className = 'item-meta';
+      meta.innerHTML = `<div class="item-name">${u.name} (Lvl ${lvl}/${u.max})</div><div class="item-sub">${u.desc(lvl)}</div>`;
+      const btn = document.createElement('button');
+      if (maxed){ btn.textContent = 'Maxed'; btn.className = 'equipped'; btn.disabled = true; }
+      else {
+        btn.textContent = `Buy (${cost})`;
+        btn.disabled = save.coins < cost;
+        btn.onclick = () => {
+          if (save.coins < cost) return;
+          save.coins -= cost; save[key] = lvl + 1;
+          persist(); playCoin(); syncStats(); openShop('upgrades');
+        };
+      }
+      row.append(sw, meta, btn); wrap.appendChild(row);
+    }
+    showScreen('shop');
+    return;
+  }
+
+  const isCars = tab === 'cars';
+  const list = isCars ? CARS : MAPS;
+  const owned = isCars ? save.ownedCars : save.ownedMaps;
+  const activeId = isCars ? save.carId : save.mapId;
+  document.getElementById('shop-title').textContent = isCars ? 'Garage' : 'Maps';
+  for (const item of list){
+    const isOwned = owned.includes(item.id);
+    const isEquipped = activeId === item.id;
+    const row = document.createElement('div'); row.className = 'item';
+    const sw = document.createElement('div'); sw.className = 'swatch';
+    sw.style.background = isCars ? item.color : item.swatch;
+    const meta = document.createElement('div'); meta.className = 'item-meta';
+    meta.innerHTML = `<div class="item-name">${item.name}</div><div class="item-sub">${isOwned ? (isEquipped ? 'Equipped' : 'Unlocked') : item.cost + ' coins'}</div>`;
+    const btn = document.createElement('button');
+    if (isEquipped){ btn.textContent = 'Active'; btn.className = 'equipped'; btn.disabled = true; }
+    else if (isOwned){ btn.textContent = 'Equip'; btn.className = 'secondary'; btn.onclick = () => { if (isCars) save.carId = item.id; else save.mapId = item.id; persist(); beep(660, .09); openShop(tab); }; }
+    else {
+      btn.textContent = `Buy (${item.cost})`;
+      btn.disabled = save.coins < item.cost;
+      btn.onclick = () => {
+        if (save.coins < item.cost) return;
+        save.coins -= item.cost; owned.push(item.id);
+        if (isCars) save.carId = item.id; else save.mapId = item.id;
+        persist(); playCoin(); syncStats(); openShop(tab);
+      };
+    }
+    row.append(sw, meta, btn); wrap.appendChild(row);
+  }
+  showScreen('shop');
+}
+
+function setLane(newLane){
+  if (mode !== 'playing' || newLane === lane) return;
+  lane = newLane;
+  playDrift();
+}
+
+function startRun(){
+  initAudio();
+  reset(); showScreen('playing');
+}
+
+document.getElementById('home-play').onclick = startRun;
+document.getElementById('retry').onclick = startRun;
+document.getElementById('go-home').onclick = () => showScreen('home');
+document.getElementById('open-garage').onclick = () => { initAudio(); openShop('cars'); };
+document.getElementById('open-maps').onclick = () => { initAudio(); openShop('maps'); };
+document.getElementById('open-upgrades').onclick = () => { initAudio(); openShop('upgrades'); };
+document.getElementById('shop-back').onclick = () => showScreen('home');
+
+addEventListener('pointerdown', e => {
+  if (e.target.closest('button')) return;
+  if (mode === 'playing') setLane(e.clientX < window.innerWidth / 2 ? 0 : 1);
+});
+addEventListener('keydown', e => {
+  if (mode !== 'playing') return;
+  if (e.key === 'ArrowLeft' || e.key === 'a') setLane(0);
+  if (e.key === 'ArrowRight' || e.key === 'd') setLane(1);
+});
+
+let last = 0;
+function loop(t){
+  const dt = Math.min(.05, (t - last)/1000); last = t;
+  if (mode === 'playing') update(dt);
+  else scroll += 70*dt;
+  draw();
+  requestAnimationFrame(loop);
+}
+
+reset();
+updateMuteUI();
+showScreen('home');
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
